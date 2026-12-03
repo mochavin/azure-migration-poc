@@ -1,0 +1,24 @@
+# ==============================================================================
+# AzCopy PowerShell Templates: Cross-Region Blob Migration (SEA -> IDC)
+# Container: env-dashboard
+# ==============================================================================
+# Prasyarat SAS Token:
+# - Source (SEA): Permissions = Read (r), List (l)
+# - Dest   (IDC): Permissions = Read (r), Add (a), Create (c), Write (w), List (l), Delete (d)
+# ==============================================================================
+
+$SourceSasUrl = "https://<storage-sea>.blob.core.windows.net/env-dashboard?<SOURCE_SAS_TOKEN>"
+$DestSasUrl   = "https://<storage-idc>.blob.core.windows.net/env-dashboard?<DEST_SAS_TOKEN>"
+
+# ------------------------------------------------------------------------------
+# 1. BULK COPY (Migrasi awal seluruh blob dari SEA ke IDC)
+# ------------------------------------------------------------------------------
+azcopy copy "$SourceSasUrl" "$DestSasUrl" --recursive=true --overwrite=ifSourceNewer
+
+# ------------------------------------------------------------------------------
+# 2. DELTA SYNC (Sinkronisasi perubahan/file baru sebelum & saat cutover)
+#    Tambahkan --delete-destination=true jika ingin menghapus blob di IDC
+#    yang sudah tidak ada di SEA.
+# ------------------------------------------------------------------------------
+azcopy sync "$SourceSasUrl" "$DestSasUrl" --recursive=true
+# azcopy sync "$SourceSasUrl" "$DestSasUrl" --recursive=true --delete-destination=true

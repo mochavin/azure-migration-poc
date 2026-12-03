@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azure Cross-Region Migration Monitor (SEA → IDC)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0b1220;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+      line-height: 1.5;
+    }
+
+    .container { max-width: 1180px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    h1 { font-size: 1.35rem; font-weight: 600; }
+    .subtitle { color: var(--muted); font-size: 0.875rem; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 20px;
+      align-items: center;
+    }
+
+    .controls label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .url-input {
+      flex: 1 1 320px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9rem;
+    }
+
+    .url-input:focus {
+      outline: none;
+      border-color: var(--blue);
+    }
+
+    button {
+      border: none;
+      border-radius: 7px;
+      padding: 9px 16px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-start { background: var(--green); color: #052e16; }
+    .btn-stop { background: var(--red); color: #fff; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-upload { background: var(--blue); color: #fff; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .card-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+    }
+
+    .card-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .card-value.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .card-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .status-up { color: var(--green); }
+    .status-down { color: var(--red); }
+    .status-idle { color: var(--muted); }
+
+    .card.is-up { border-color: rgba(34, 197, 94, 0.5); background: linear-gradient(180deg, var(--green-bg), var(--surface)); }
+    .card.is-down { border-color: rgba(239, 68, 68, 0.5); background: linear-gradient(180deg, var(--red-bg), var(--surface)); }
+
+    .log-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .log-header h2 { font-size: 0.95rem; font-weight: 600; }
+
+    .log-wrap {
+      max-height: 400px;
+      overflow-y: auto;
+      background: var(--surface-2);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--surface);
+      color: var(--muted);
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+    }
+
+    tbody td {
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+      vertical-align: top;
+    }
+
+    tbody tr.row-err { background: rgba(239, 68, 68, 0.08); }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    .badge-up { background: var(--green-bg); color: var(--green); }
+    .badge-down { background: var(--red-bg); color: var(--red); }
+    .badge-info { background: rgba(59, 130, 246, 0.16); color: #93c5fd; }
+
+    .err-text { color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Azure Cross-Region Migration Monitor</h1>
+        <div class="subtitle">Southeast Asia → Indonesia Central · Polling <code>GET /api/status</code> every 2s</div>
+      </div>
+      <div class="subtitle" id="lastUpdated">Idle</div>
+    </header>
+
+    <div class="controls">
+      <label for="targetUrl">Target URL</label>
+      <input
+        id="targetUrl"
+        class="url-input"
+        type="url"
+        value="http://localhost:5000"
+        placeholder="https://webapp-sea.azurewebsites.net"
+      />
+      <button id="toggleBtn" class="btn-start">Start</button>
+      <button id="uploadBtn" class="btn-upload">Upload Dummy Blob</button>
+      <button id="resetBtn" class="btn-secondary">Reset</button>
+    </div>
+
+    <div class="grid">
+      <div class="card" id="statusCard">
+        <div class="card-label">Status</div>
+        <div class="card-value status-idle" id="valStatus">IDLE</div>
+        <div class="card-sub" id="valLatency">Latency: -</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Active Region</div>
+        <div class="card-value" id="valRegion">-</div>
+        <div class="card-sub" id="valTimestamp">UTC: -</div>
+      </div>
+      <div class="card">
+        <div class="card-label">DB Host</div>
+        <div class="card-value mono" id="valDbHost">-</div>
+        <div class="card-sub">MySQL server</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Total Rows (MySQL)</div>
+        <div class="card-value" id="valDbRows">-</div>
+        <div class="card-sub">heartbeats table</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Total Blobs</div>
+        <div class="card-value" id="valBlobs">-</div>
+        <div class="card-sub">container: env-dashboard</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Uptime %</div>
+        <div class="card-value" id="valUptime">-</div>
+        <div class="card-sub" id="valCounts">0 / 0 checks</div>
+      </div>
+    </div>
+
+    <div class="log-panel">
+      <div class="log-header">
+        <h2>Live Request Log</h2>
+        <span class="subtitle" id="logCount">0 entries</span>
+      </div>
+      <div class="log-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Status</th>
+              <th>Region</th>
+              <th>Latency</th>
+              <th>Rows</th>
+              <th>Blobs</th>
+              <th>Target / Error</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const POLL_INTERVAL_MS = 2000;
+    const REQUEST_TIMEOUT_MS = 5000;
+    const MAX_LOG_ROWS = 200;
+
+    let timerId = null;
+    let inFlight = false;
+    let totalChecks = 0;
+    let successChecks = 0;
+
+    const el = {
+      targetUrl: document.getElementById("targetUrl"),
+      toggleBtn: document.getElementById("toggleBtn"),
+      uploadBtn: document.getElementById("uploadBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      lastUpdated: document.getElementById("lastUpdated"),
+      statusCard: document.getElementById("statusCard"),
+      valStatus: document.getElementById("valStatus"),
+      valLatency: document.getElementById("valLatency"),
+      valRegion: document.getElementById("valRegion"),
+      valTimestamp: document.getElementById("valTimestamp"),
+      valDbHost: document.getElementById("valDbHost"),
+      valDbRows: document.getElementById("valDbRows"),
+      valBlobs: document.getElementById("valBlobs"),
+      valUptime: document.getElementById("valUptime"),
+      valCounts: document.getElementById("valCounts"),
+      logBody: document.getElementById("logBody"),
+      logCount: document.getElementById("logCount")
+    };
+
+    function getBaseUrl() {
+      return el.targetUrl.value.trim().replace(/\/+$/, "");
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function updateUptime() {
+      const pct = totalChecks === 0 ? 0 : (successChecks / totalChecks) * 100;
+      el.valUptime.textContent = totalChecks === 0 ? "-" : `${pct.toFixed(1)}%`;
+      el.valCounts.textContent = `${successChecks} / ${totalChecks} checks`;
+    }
+
+    function setStatusUI(state, latencyMs) {
+      el.statusCard.classList.remove("is-up", "is-down");
+      el.valStatus.classList.remove("status-up", "status-down", "status-idle");
+
+      if (state === "UP") {
+        el.statusCard.classList.add("is-up");
+        el.valStatus.classList.add("status-up");
+        el.valStatus.textContent = "UP";
+      } else if (state === "DOWN") {
+        el.statusCard.classList.add("is-down");
+        el.valStatus.classList.add("status-down");
+        el.valStatus.textContent = "DOWN";
+      } else {
+        el.valStatus.classList.add("status-idle");
+        el.valStatus.textContent = "IDLE";
+      }
+
+      el.valLatency.textContent = latencyMs != null ? `Latency: ${latencyMs} ms` : "Latency: -";
+    }
+
+    function appendLog({ badgeClass, badgeText, region, latencyMs, rows, blobs, detail, isError }) {
+      const tr = document.createElement("tr");
+      if (isError) tr.className = "row-err";
+
+      const timeStr = new Date().toLocaleTimeString("en-GB", { hour12: false });
+      tr.innerHTML = `
+        <td>${timeStr}</td>
+        <td><span class="badge ${badgeClass}">${escapeHtml(badgeText)}</span></td>
+        <td>${escapeHtml(region ?? "-")}</td>
+        <td>${latencyMs != null ? `${latencyMs} ms` : "-"}</td>
+        <td>${rows ?? "-"}</td>
+        <td>${blobs ?? "-"}</td>
+        <td class="${isError ? "err-text" : ""}">${escapeHtml(detail)}</td>
+      `;
+
+      el.logBody.prepend(tr);
+      while (el.logBody.rows.length > MAX_LOG_ROWS) {
+        el.logBody.deleteRow(el.logBody.rows.length - 1);
+      }
+      el.logCount.textContent = `${el.logBody.rows.length} entries`;
+    }
+
+    async function pollOnce() {
+      if (inFlight) return;
+      const baseUrl = getBaseUrl();
+      if (!baseUrl) return;
+
+      inFlight = true;
+      const url = `${baseUrl}/api/status`;
+      const start = performance.now();
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+      totalChecks++;
+
+      try {
+        const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        const latencyMs = Math.round(performance.now() - start);
+        let data = null;
+
+        try {
+          data = await res.json();
+        } catch {
+          // Non-JSON error response
+        }
+
+        if (data) {
+          if (data.region) el.valRegion.textContent = data.region;
+          if (data.dbHost) el.valDbHost.textContent = data.dbHost;
+          el.valDbRows.textContent = data.dbStatus ?? "ERR";
+          el.valBlobs.textContent = data.blobCount ?? "ERR";
+          el.valTimestamp.textContent = data.timestamp ? `UTC: ${data.timestamp.slice(11, 19)}` : "UTC: -";
+        }
+
+        if (res.ok) {
+          successChecks++;
+          setStatusUI("UP", latencyMs);
+          appendLog({
+            badgeClass: "badge-up",
+            badgeText: `UP ${res.status}`,
+            region: data?.region,
+            latencyMs,
+            rows: data?.dbStatus,
+            blobs: data?.blobCount,
+            detail: baseUrl,
+            isError: false
+          });
+        } else {
+          setStatusUI("DOWN", latencyMs);
+          const errMsg = data?.error || `HTTP ${res.status} ${res.statusText}`;
+          appendLog({
+            badgeClass: "badge-down",
+            badgeText: `DOWN ${res.status}`,
+            region: data?.region,
+            latencyMs,
+            rows: data?.dbStatus,
+            blobs: data?.blobCount,
+            detail: errMsg,
+            isError: true
+          });
+        }
+      } catch (err) {
+        const latencyMs = Math.round(performance.now() - start);
+        const msg = err.name === "AbortError"
+          ? `Timeout after ${REQUEST_TIMEOUT_MS}ms (${baseUrl})`
+          : `${err.message} (${baseUrl})`;
+
+        setStatusUI("DOWN", latencyMs);
+        appendLog({
+          badgeClass: "badge-down",
+          badgeText: "DOWN",
+          region: "-",
+          latencyMs,
+          rows: "-",
+          blobs: "-",
+          detail: msg,
+          isError: true
+        });
+      } finally {
+        clearTimeout(timeoutId);
+        inFlight = false;
+        updateUptime();
+        el.lastUpdated.textContent = `Last check: ${new Date().toLocaleTimeString("en-GB", { hour12: false })}`;
+      }
+    }
+
+    function startMonitoring() {
+      if (timerId) return;
+      if (!getBaseUrl()) {
+        alert("Masukkan Target URL terlebih dahulu.");
+        return;
+      }
+      el.toggleBtn.textContent = "Stop";
+      el.toggleBtn.className = "btn-stop";
+      pollOnce();
+      timerId = setInterval(pollOnce, POLL_INTERVAL_MS);
+    }
+
+    function stopMonitoring() {
+      if (!timerId) return;
+      clearInterval(timerId);
+      timerId = null;
+      el.toggleBtn.textContent = "Start";
+      el.toggleBtn.className = "btn-start";
+    }
+
+    el.toggleBtn.addEventListener("click", () => {
+      if (timerId) stopMonitoring();
+      else startMonitoring();
+    });
+
+    el.uploadBtn.addEventListener("click", async () => {
+      const baseUrl = getBaseUrl();
+      if (!baseUrl) return;
+
+      el.uploadBtn.disabled = true;
+      const start = performance.now();
+      try {
+        const res = await fetch(`${baseUrl}/api/upload`, { method: "POST" });
+        const latencyMs = Math.round(performance.now() - start);
+        const data = await res.json().catch(() => null);
+
+        if (res.ok) {
+          appendLog({
+            badgeClass: "badge-info",
+            badgeText: "UPLOAD",
+            region: data?.region,
+            latencyMs,
+            rows: "-",
+            blobs: "+1",
+            detail: `Uploaded ${data?.fileName || "dummy file"}`,
+            isError: false
+          });
+        } else {
+          appendLog({
+            badgeClass: "badge-down",
+            badgeText: `ERR ${res.status}`,
+            region: "-",
+            latencyMs,
+            rows: "-",
+            blobs: "-",
+            detail: data?.detail || data?.title || `Upload failed (${res.status})`,
+            isError: true
+          });
+        }
+      } catch (err) {
+        appendLog({
+          badgeClass: "badge-down",
+          badgeText: "ERR",
+          region: "-",
+          latencyMs: Math.round(performance.now() - start),
+          rows: "-",
+          blobs: "-",
+          detail: `Upload error: ${err.message}`,
+          isError: true
+        });
+      } finally {
+        el.uploadBtn.disabled = false;
+      }
+    });
+
+    el.resetBtn.addEventListener("click", () => {
+      totalChecks = 0;
+      successChecks = 0;
+      el.logBody.innerHTML = "";
+      el.logCount.textContent = "0 entries";
+      el.valRegion.textContent = "-";
+      el.valDbHost.textContent = "-";
+      el.valDbRows.textContent = "-";
+      el.valBlobs.textContent = "-";
+      el.valTimestamp.textContent = "UTC: -";
+      setStatusUI("IDLE", null);
+      updateUptime();
+      el.lastUpdated.textContent = "Idle";
+    });
+  </script>
+</body>
+</html>

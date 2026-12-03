@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS heartbeats (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    created_at DATETIME NOT NULL,
+    source_region VARCHAR(50) NOT NULL
+);
