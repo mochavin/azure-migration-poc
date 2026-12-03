@@ -1,43 +1,43 @@
 # Azure Cross-Region Migration PoC (Southeast Asia → Indonesia Central)
 
-Repository PoC sederhana untuk simulasi migrasi/replikasi lintas region Azure (App Service + Azure Database for MySQL + Azure Blob Storage).
+A lightweight Proof of Concept (PoC) repository for simulating cross-region Azure migration and replication (App Service + Azure Database for MySQL + Azure Blob Storage).
 
-## Struktur Folder
+## Repository Structure
 
-- `/webapp` — ASP.NET Core (.NET 8) Minimal API (`GET /api/status`, `POST /api/upload`) + `schema.sql`
-- `/monitor` — Dashboard single-file (`index.html`) untuk polling live setiap 2 detik
-- `azcopy-commands.txt` — Template perintah PowerShell `azcopy copy` & `azcopy sync`
+- `/webapp` — ASP.NET Core (.NET 8) Minimal API (`GET /api/status`, `POST /api/upload`) and `schema.sql`
+- `/monitor` — Single-file HTML + Vanilla JS dashboard (`index.html`) polling the API every 2 seconds
+- `azcopy-commands.txt` — PowerShell command templates for `azcopy copy` (bulk) and `azcopy sync` (delta)
 
-## 1. Setup Database MySQL
+## 1. Initialize MySQL Database
 
-Jalankan `webapp/schema.sql` pada MySQL source (Southeast Asia):
+Run `webapp/schema.sql` against the source MySQL instance (Southeast Asia):
 
 ```bash
 mysql -h <mysql-sea-host> -u <user> -p <database> < webapp/schema.sql
 ```
 
-## 2. Jalankan WebApp (.NET 8)
+## 2. Run the WebApp (.NET 8)
 
-Set environment variables berikut (di lokal atau Azure App Service Configuration):
+Configure the following environment variables (locally or in Azure App Service Configuration):
 
-| Variable | Contoh | Keterangan |
+| Variable | Example | Description |
 |---|---|---|
-| `APP_REGION` | `Southeast Asia` / `Indonesia Central` | Nama region aktif |
-| `ALLOW_WRITE` | `true` / `false` | Jika `true`, `GET /api/status` insert 1 baris baru ke `heartbeats` |
-| `MYSQL_CONNECTION_STRING` | `Server=...;Database=...;User=...;Password=...;SslMode=Required;` | Connection string MySQL |
-| `AZURE_STORAGE_CONNECTION_STRING` | `DefaultEndpointsProtocol=https;AccountName=...;` | Connection string Storage Account |
+| `APP_REGION` | `Southeast Asia` / `Indonesia Central` | Active Azure region label |
+| `ALLOW_WRITE` | `true` / `false` | When `true`, `GET /api/status` inserts 1 new row into `heartbeats` |
+| `MYSQL_CONNECTION_STRING` | `Server=...;Database=...;User=...;Password=...;SslMode=Required;` | MySQL connection string |
+| `AZURE_STORAGE_CONNECTION_STRING` | `DefaultEndpointsProtocol=https;AccountName=...;` | Azure Storage Account connection string |
 
-Jalankan di lokal:
+Run locally:
 
 ```bash
 cd webapp
 dotnet run
 ```
 
-## 3. Buka Dashboard Monitor
+## 3. Open the Monitor Dashboard
 
-Buka `monitor/index.html` langsung di browser lokal, masukkan URL target (SEA), lalu klik **Start**. Saat cutover ke Indonesia Central, cukup ganti URL target ke URL IDC.
+Open `monitor/index.html` directly in a local browser, enter the target URL (SEA), and click **Start**. During cutover to Indonesia Central, swap the target URL to the IDC endpoint.
 
-## 4. Replikasi Blob dengan AzCopy
+## 4. Replicate Blobs with AzCopy
 
-Gunakan template di `azcopy-commands.txt` (PowerShell) untuk `azcopy copy` (initial bulk) dan `azcopy sync` (delta sebelum cutover).
+Use the PowerShell templates in `azcopy-commands.txt` to run `azcopy copy` for the initial bulk transfer and `azcopy sync` for delta synchronization prior to cutover.
